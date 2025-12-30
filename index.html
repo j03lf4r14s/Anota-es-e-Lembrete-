@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Anotações com Lembretes</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:'Poppins',Arial,sans-serif;
+  background:#8b7edb;
+}
+.background{
+  position:fixed;
+  inset:0;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(255,255,255,.08) 0px,
+      rgba(255,255,255,.08) 40px,
+      transparent 40px,
+      transparent 80px
+    ),
+    linear-gradient(135deg,#8b7edb,#6f64c9);
+  z-index:-1;
+}
+.app{max-width:600px;margin:40px auto;padding:20px}
+.card{
+  background:#fff;
+  border-radius:22px;
+  padding:26px;
+  box-shadow:0 25px 60px rgba(0,0,0,.25);
+}
+h2{text-align:center;color:#4f46e5;margin-top:0}
+label{font-size:14px;font-weight:500;margin-top:12px;display:block}
+input,textarea{
+  width:100%;
+  padding:10px;
+  margin-top:6px;
+  border-radius:10px;
+  border:1px solid #d1d5db;
+  background:#f9fafb;
+}
+textarea{min-height:90px}
+button{
+  width:100%;
+  background:linear-gradient(135deg,#6366f1,#4f46e5);
+  color:#fff;
+  border:none;
+  border-radius:12px;
+  padding:12px;
+  font-size:15px;
+  font-weight:600;
+  margin-top:12px;
+  cursor:pointer;
+}
+.relogio{text-align:center;font-size:14px;color:#6b7280;margin-bottom:10px}
+.registro{
+  background:#f9fafb;
+  padding:12px;
+  border-radius:12px;
+  margin-top:12px;
+  font-size:13px;
+  border:1px solid #e5e7eb;
+  position:relative;
+}
+.lixeira{position:absolute;top:8px;right:10px;cursor:pointer}
+.hidden{display:none}
+</style>
+</head>
+
+<body>
+
+<div class="background"></div>
+
+<!-- LOGIN -->
+<div class="app" id="login">
+  <div class="card">
+    <h2>🔐 Login</h2>
+    <label>Seu nome</label>
+    <input id="usuario">
+    <button onclick="entrar()">Entrar</button>
+  </div>
+</div>
+
+<!-- APP -->
+<div class="app hidden" id="app">
+  <div class="card">
+
+    <h2>📝 Anotações</h2>
+    <div class="relogio" id="relogio"></div>
+
+    <label>Assunto</label>
+    <input id="assunto">
+
+    <label>Observações</label>
+    <textarea id="obs"></textarea>
+
+    <label>Horário do lembrete</label>
+    <input type="time" id="hora">
+
+    <button onclick="salvar()">Salvar anotação</button>
+    <button onclick="pararSom()">🔕 Desativar alerta</button>
+    <button onclick="exportar()">📄 Exportar TXT</button>
+    <button onclick="window.print()">🖨️ Imprimir</button>
+
+    <div id="historico"></div>
+
+  </div>
+</div>
+
+<script>
+let usuarioAtual = "";
+
+/* =======================
+   NOTIFICAÇÃO
+======================= */
+if("Notification" in window && Notification.permission !== "granted"){
+  Notification.requestPermission();
+}
+
+/* =======================
+   RELÓGIO
+======================= */
+setInterval(()=>{
+  const r = document.getElementById("relogio");
+  if(r){
+    r.innerText = "⏰ " + new Date().toLocaleTimeString("pt-BR");
+  }
+},1000);
+
+/* =======================
+   LOGIN
+======================= */
+function entrar(){
+  usuarioAtual = usuario.value.trim();
+  if(!usuarioAtual) return alert("Informe seu nome");
+  login.classList.add("hidden");
+  app.classList.remove("hidden");
+  render();
+}
+
+/* =======================
+   SOM (30s)
+======================= */
+let audioCtx, oscillator, alertaAtivo=false;
+
+function tocarSom(){
+  if(alertaAtivo) return;
+
+  alertaAtivo = true;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  oscillator = audioCtx.createOscillator();
+  oscillator.type = "sine";
+  oscillator.frequency.value = 800;
+  oscillator.connect(audioCtx.destination);
+  oscillator.start();
+
+  setTimeout(pararSom, 30000);
+}
+
+function pararSom(){
+  if(!alertaAtivo) return;
+  oscillator.stop();
+  audioCtx.close();
+  alertaAtivo = false;
+}
+
+/* =======================
+   DESPERTADOR
+======================= */
+setInterval(()=>{
+  if(!usuarioAtual) return;
+
+  const agora = new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+  let lista = JSON.parse(localStorage.getItem("notes_"+usuarioAtual)) || [];
+
+  lista.forEach(item=>{
+    if(item.hora === agora && !item.disparado){
+      tocarSom();
+
+      if(Notification.permission === "granted"){
+        new Notification("⏰ Lembrete",{
+          body: `${item.assunto}\n${item.obs || ""}`
+        });
+      }
+
+      item.disparado = true;
+    }
+  });
+
+  localStorage.setItem("notes_"+usuarioAtual, JSON.stringify(lista));
+},60000);
+
+/* =======================
+   SALVAR
+======================= */
+function salvar(){
+  if(!assunto.value.trim()) return alert("Informe o assunto");
+
+  let lista = JSON.parse(localStorage.getItem("notes_"+usuarioAtual)) || [];
+  lista.push({
+    id: Date.now(),
+    assunto: assunto.value,
+    obs: obs.value,
+    hora: hora.value,
+    disparado:false,
+    data: new Date().toLocaleString("pt-BR")
+  });
+
+  localStorage.setItem("notes_"+usuarioAtual, JSON.stringify(lista));
+  assunto.value=""; obs.value=""; hora.value="";
+  render();
+}
+
+/* =======================
+   APAGAR
+======================= */
+function apagar(id){
+  let lista = JSON.parse(localStorage.getItem("notes_"+usuarioAtual)) || [];
+  lista = lista.filter(i=>i.id!==id);
+  localStorage.setItem("notes_"+usuarioAtual, JSON.stringify(lista));
+  render();
+}
+
+/* =======================
+   HISTÓRICO
+======================= */
+function render(){
+  historico.innerHTML="<h3>📚 Histórico</h3>";
+  let lista = JSON.parse(localStorage.getItem("notes_"+usuarioAtual)) || [];
+  lista.slice().reverse().forEach(i=>{
+    historico.innerHTML+=`
+      <div class="registro">
+        <span class="lixeira" onclick="apagar(${i.id})">🗑️</span>
+        <strong>${i.assunto}</strong><br>
+        ${i.obs || ""}<br>
+        ${i.hora ? "⏰ "+i.hora : ""}<br>
+        ${i.data}
+      </div>`;
+  });
+}
+
+/* =======================
+   EXPORTAR TXT
+======================= */
+function exportar(){
+  let lista = JSON.parse(localStorage.getItem("notes_"+usuarioAtual)) || [];
+  let txt = `Anotações - ${usuarioAtual}\n\n`;
+  lista.forEach(i=>{
+    txt += `Assunto: ${i.assunto}\nObs: ${i.obs}\nHora: ${i.hora}\nData: ${i.data}\n\n`;
+  });
+
+  const blob = new Blob([txt],{type:"text/plain"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "anotacoes.txt";
+  a.click();
+}
+</script>
+
+</body>
+</html>
